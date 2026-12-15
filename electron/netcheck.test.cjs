@@ -257,6 +257,30 @@ test('checkFirewall: reads the certificate of a real handshake (a self-made "For
   }
 });
 
+test('checkFirewall omits SNI servername for IP literals and keeps it for hostnames', async () => {
+  const seen = [];
+  const fakeTls = {
+    connect(opts, cb) {
+      seen.push(opts);
+      const sock = {
+        authorized: false,
+        getPeerCertificate: () => ({ issuer: { O: 'Fortinet' }, subject: {} }),
+        destroy() {},
+        on() { return sock; },
+        setTimeout() { return sock; },
+      };
+      queueMicrotask(cb);
+      return sock;
+    },
+  };
+  assert.equal(await n.checkFirewall({ host: '127.0.0.1', port: 443 }, fakeTls), 'Fortinet');
+  assert.equal(await n.checkFirewall({ host: '::1', port: 443 }, fakeTls), 'Fortinet');
+  assert.equal(await n.checkFirewall({ host: 'taskdesk.example.com', port: 443 }, fakeTls), 'Fortinet');
+  assert.equal('servername' in seen[0], false);
+  assert.equal('servername' in seen[1], false);
+  assert.equal(seen[2].servername, 'taskdesk.example.com');
+});
+
 test('disableAsyncDns turns off Chromium AsyncDns on macOS and merges existing disable-features (#1370)', () => {
   const mk = (initial = '') => {
     const calls = [];
